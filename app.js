@@ -1,14 +1,20 @@
 'use strict';
 const $=id=>document.getElementById(id), base='https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/';
-const load=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=src;s.onload=resolve;s.onerror=()=>reject(Error('Не удалось загрузить библиотеку. Проверьте интернет.'));document.head.append(s);});
+const load=src=>new Promise((resolve,reject)=>{const s=document.createElement('script');let done=false;const finish=(error)=>{if(done)return;done=true;clearTimeout(timer);if(error){s.remove();reject(error);}else resolve();};const timer=setTimeout(()=>finish(Error('Таймаут '+src)),10000);s.src=src;s.onload=()=>finish();s.onerror=()=>finish(Error('Ошибка '+src));document.head.append(s);});
+async function loadLibrary(name,urls,ready){for(const url of urls){if(ready())return;try{await load(url);if(ready())return;}catch(e){console.warn(name,e.message);}}throw Error('Не удалось загрузить '+name+'. Проверьте сеть или загрузите локальные библиотеки по инструкции.');}
+const aframeUrls=['./aframe.min.js','https://cdnjs.cloudflare.com/ajax/libs/aframe/1.5.0/aframe.min.js','https://cdn.jsdelivr.net/npm/aframe@1.5.0/dist/aframe-master.min.js','https://aframe.io/releases/1.5.0/aframe.min.js'];
+const mindarUrls=['./mindar-image-aframe.prod.js','https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js',base+'dist/mindar-image-aframe.prod.js','https://unpkg.com/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js'];
+const hasAR=()=>!!window.AFRAME?.components?.['mindar-image-target'];
+let targetUrl=base+'examples/image-tracking/assets/card-example/card.mind';
+async function localAsset(path){try{const r=await fetch(path,{method:'HEAD',cache:'no-cache'});return r.ok;}catch{return false;}}
 let loading=false;
 $('ar').onclick=()=>start(true);$('preview').onclick=()=>start(false);$('exit').onclick=$('restart').onclick=()=>location.reload();
-async function start(ar){if(loading)return;loading=true;$('ar').disabled=$('preview').disabled=true;$('load-error').textContent='Загрузка 3D-движка…';try{if(ar&&(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia))throw Error('Для камеры нужен HTTPS или localhost.');if(!window.AFRAME)await load('https://aframe.io/releases/1.5.0/aframe.min.js');if(ar&&!AFRAME.components['mindar-image-target'])await load(base+'dist/mindar-image-aframe.prod.js');if(ar&&!AFRAME.components['mindar-image-target'])throw Error('AR-модуль не инициализировался.');createScene(ar);}catch(e){$('load-error').textContent=e.message;loading=false;$('ar').disabled=$('preview').disabled=false;}}
+async function start(ar){if(loading)return;loading=true;$('ar').disabled=$('preview').disabled=true;$('load-error').textContent='Загрузка 3D-движка…';try{if(ar&&(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia))throw Error('Для камеры нужен HTTPS или localhost.');await loadLibrary('A-Frame',aframeUrls,()=>!!window.AFRAME?.THREE);if(ar){await loadLibrary('MindAR',mindarUrls,hasAR);if(await localAsset('./card.mind'))targetUrl='./card.mind';}createScene(ar);}catch(e){$('load-error').textContent=e.message;loading=false;$('ar').disabled=$('preview').disabled=false;}}
 function createScene(ar){
  const T=AFRAME.THREE,state=Trainer.initial(),scene=document.createElement('a-scene');
  const attr=(el,values)=>{for(const [k,v] of Object.entries(values))el.setAttribute(k,v);return el;};
  attr(scene,{'embedded':'','vr-mode-ui':'enabled: false','device-orientation-permission-ui':'enabled: false','renderer':'antialias: true; colorManagement: true; alpha: true; physicallyCorrectLights: true','light':'defaultLightsEnabled: false'});
- if(ar){document.body.classList.add('ar-active');scene.setAttribute('mindar-image',`imageTargetSrc: ${base}examples/image-tracking/assets/card-example/card.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no`);}else scene.setAttribute('background','color: #0c1521');
+ if(ar){document.body.classList.add('ar-active');scene.setAttribute('mindar-image',`imageTargetSrc: ${targetUrl}; autoStart: false; uiLoading: no; uiScanning: no; uiError: no`);}else scene.setAttribute('background','color: #0c1521');
  const cam=attr(document.createElement('a-camera'),{position:'0 0 0','look-controls':'enabled: false','wasd-controls':'enabled: false'});scene.append(cam);
  const anchor=document.createElement('a-entity');if(ar)anchor.setAttribute('mindar-image-target','targetIndex: 0');scene.append(anchor);
  let root,parts={},hit=[],panel,tex,ctx,tracking=!ar,audio,gesture=null,frames=0,frameStart=performance.now(),fpsSamples=[],started=false,exploded=false,angle=.42,elev=.65,zoom=1;
